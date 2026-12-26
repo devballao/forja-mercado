@@ -1,0 +1,46 @@
+name: Coletar preços
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [coletor.mjs, nomes.json, .github/workflows/coletar.yml]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: coletar
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node teste.mjs
+      - name: Buscar os dados anteriores
+        run: |
+          mkdir -p dados
+          if git fetch --depth 1 origin dados; then git archive FETCH_HEAD | tar -x -C dados; fi
+      - name: Coletar
+        id: coleta
+        run: node coletor.mjs dados
+      # O branch "dados" guarda só a versão mais nova, para o repositório não crescer.
+      - name: Gravar
+        if: steps.coleta.outputs.novas != '0'
+        run: |
+          cd dados && rm -rf .git && git init -q -b dados
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A && git commit -qm "Preços de $(date -u '+%Y-%m-%d %H:%M') UTC"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dados
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # O GitHub desliga agendamentos de repositórios parados por 60 dias. Isto renova o prazo.
+      - name: Manter o agendamento ligado
+        run: gh workflow enable coletar.yml --repo "$GITHUB_REPOSITORY" || true
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,16 @@
+import A from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { precificar, rodar } from './coletor.mjs';
+const P = 'Metadata/Items/', EX = 'Currency/CurrencyAddModToRare', DV = 'Currency/CurrencyModValues', CH = 'Currency/CurrencyRerollRare', X = 'SoulCores/RuneWardSpecial2';
+const m = (a, qa, b, qb, league = 'Liga') => ({ league, market_id: P + a + '|' + P + b, market_pair: [P + a, P + b], volume_traded: { [P + a]: qa, [P + b]: qb } });
+let r = precificar([m(DV, 10, EX, 4000), m(CH, 100, DV, 5), m(X, 3, CH, 1), m(X, 2, DV, 0)]);
+A.equal(r.ex[DV], 400); A.equal(r.ex[CH], 20); A.deepEqual(r.it[X], [0, 0, 0, 0, 3, 20]);
+A.equal(precificar([], { [DV]: 7 }).ex[DV], 7); // sem troca na hora, mantém a última cotação
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fm')), T0 = 1798250400, J = n => JSON.parse(fs.readFileSync(path.join(dir, n)));
+const pega = async id => ({ next_change_id: id >= pega.fim ? id : id === T0 - 36000 ? id + 7200 : id + 3600, markets: [m(DV, 10, EX, 4000), m(X, 10, EX, id > T0 - 14400 ? 200 : 100), m(X, 1, EX, 9, 'Amigos (PL123)'), m(DV, 1, EX, 300, 'HC Liga')] });
+pega.fim = T0; let o = await rodar(dir, { agora: T0 + 100, pega, pausa: 0 }); A.equal(o.n, 167);
+let g = J('agora.json'), i = g.ligas.Liga.it[X]; A.deepEqual(Object.keys(g.ligas), ['Liga', 'HC Liga']); A.equal(g.ligas.Liga.dv, 400);
+A.equal(i.x, 20); A.equal(i.d, 100); A.equal(i.s, 100); A.equal(i.p, 'Runa de Salvaguarda da Proteção'); A.equal(i.g.length, 12);
+let h = J('hist-liga.json'); A.equal(h.p[X].length, 168); A.equal(h.p[X].filter(x => x == null).length, 1); A(Object.keys(h.d[X]).length >= 6);
+o = await rodar(dir, { agora: T0 + 200, pega, pausa: 0 }); A.equal(o.n, 0);
+pega.fim = T0 + 7200; o = await rodar(dir, { agora: T0 + 7300, pega, pausa: 0 }); A.equal(o.n, 2); h = J('hist-liga.json'); A.equal(h.p[X].length, 168); A.equal(J('agora.json').em, T0 + 3600);
+console.log('ok', fs.readdirSync(dir).map(f => f + ' ' + fs.statSync(path.join(dir, f)).size));
