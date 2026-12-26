@@ -10,7 +10,6 @@ const UA = 'forja-mercado/1.0 (contact: https://github.com/devballao/forja-merca
 const HORA = 3600, HORAS = 168, DIAS = 120, RECENTES = 6;
 const PRE = 'Metadata/Items/', EX = 'Currency/CurrencyAddModToRare', DV = 'Currency/CurrencyModValues', CH = 'Currency/CurrencyRerollRare', BASES = [EX, DV, CH];
 const num = x => x == null || !isFinite(x) ? null : +x.toPrecision(4);
-const soma = a => a.reduce((s, x) => s + (x || 0), 0);
 export const slug = l => l.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Transforma os mercados de uma hora em preço por item, tudo medido em Orbes Exaltados.
@@ -31,6 +30,15 @@ export function precificar(mercados, antes = {}) {
   return { ex, it };
 }
 
+// Resiste a trocas absurdas (alguém passando divinos a um amigo por um item barato, por exemplo).
+// Acha o preço em que metade das unidades trocou de mãos e descarta o que ficou a mais de 3x dele.
+export function firme(obs, ref) {
+  const o = obs.filter(([p, v]) => p > 0 && v > 0).sort((a, b) => a[0] - b[0]); if (!o.length) return null;
+  let m = ref; if (!m) { const t = o.reduce((s, [p, v]) => s + v / p, 0) / 2; let a = 0; for (const [p, v] of o) { a += v / p; if (a >= t) { m = p; break; } } }
+  const b = o.filter(([p]) => p <= m * 3 && p >= m / 3); if (!b.length) return null; const v = b.reduce((s, x) => s + x[1], 0);
+  return { p: v / b.reduce((s, [p, w]) => s + w / p, 0), v };
+}
+
 const nova = () => ({ dia: null, ex: {}, p: {}, v: {}, d: {}, rec: [] });
 // Junta uma hora ao estado. p = preço por hora, v = volume por hora em exaltados, d = fechamento por dia.
 export function juntar(est, id, mercados) {
@@ -41,9 +49,9 @@ export function juntar(est, id, mercados) {
     const dia = Math.floor(id / 86400), vira = L.dia !== null && dia !== L.dia; if (L.dia === null) L.dia = dia;
     if (vira) { for (const i in L.p) { const u = L.p[i].slice(-24).filter(x => x != null); (L.d[i] ||= {})[L.dia] = u.length ? u[u.length - 1] : null; for (const k in L.d[i]) if (L.d[i][k] == null || +k < dia - DIAS) delete L.d[i][k]; } L.dia = dia; }
     for (const i of new Set([...Object.keys(L.p), ...Object.keys(r.it)])) {
-      const x = r.it[i], q = x ? x[0] + x[2] + x[4] : 0, v = x ? x[1] + x[3] + x[5] : 0;
+      const x = r.it[i], f = x && firme([0, 2, 4].map(j => [x[j + 1] / x[j], x[j + 1]])), v = f ? f.v : 0;
       const P = L.p[i] ||= Array(Math.min(n, HORAS)).fill(null), V = L.v[i] ||= Array(Math.min(n, HORAS)).fill(0);
-      P.push(num(BASES.includes(i) ? (x ? r.ex[i] : null) : q ? v / q : null)); V.push(num(v)); if (P.length > HORAS) { P.shift(); V.shift(); }
+      P.push(num(BASES.includes(i) ? (x ? r.ex[i] : null) : f ? f.p : null)); V.push(num(v)); if (P.length > HORAS) { P.shift(); V.shift(); }
       if (!P.some(y => y != null)) { delete L.p[i]; delete L.v[i]; }
     }
     L.rec.push(Object.fromEntries(Object.entries(r.it).map(([k, a]) => [k, a.map(num)]))); if (L.rec.length > RECENTES) L.rec.shift();
@@ -53,18 +61,17 @@ export function juntar(est, id, mercados) {
 }
 
 // Preço de uma janela: média ponderada pelo volume, para uma troca isolada não distorcer.
-function janela(P, V, de, ate) { let q = 0, v = 0; for (let i = Math.max(0, de); i < ate; i++) if (P[i] != null && V[i]) { v += V[i]; q += V[i] / P[i]; } return q ? v / q : null; }
+function janela(P, V, de, ate, ref) { const o = []; for (let i = Math.max(0, de); i < ate; i++) if (P[i] != null) o.push([P[i], V[i]]); return firme(o, ref)?.p ?? null; }
 export function resumir(est, nomes) {
   const ligas = {};
   for (const [l, L] of Object.entries(est.ligas)) {
     const it = {}; let tot = 0;
     for (const i in L.p) {
-      const P = L.p[i], V = L.v[i], n = P.length, v24 = soma(V.slice(-24)); let agora = janela(P, V, n - 3, n), k = n - 3;
-      while (agora == null && k > 0) { k -= 3; agora = janela(P, V, k, k + 3); } if (agora == null) continue; if (i === EX) agora = 1;
+      const P = L.p[i], V = L.v[i], n = P.length, m24 = janela(P, V, n - 24, n), v24 = firme(P.slice(-24).map((p, j) => [p, V.slice(-24)[j]]))?.v || 0; let agora = janela(P, V, n - 3, n, m24), k = n - 3;
+      while (agora == null && k > 0) { k -= 3; agora = janela(P, V, k, k + 3, m24); } if (agora == null) continue; if (i === EX) agora = 1;
       const a1 = janela(P, V, n - 27, n - 21), a7 = janela(P, V, n - 168, n - 156), var_ = a => a && i !== EX && k >= n - 6 ? +((agora / a - 1) * 100).toFixed(1) : null;
       // Preço em cada moeda nas últimas horas, para comparar por onde compensa trocar.
-      const s = [0, 0, 0, 0, 0, 0]; for (const r of L.rec) if (r[i]) r[i].forEach((x, j) => s[j] += x || 0);
-      const b = [0, 1, 2].map(j => s[j * 2] ? [num(s[j * 2 + 1] / s[j * 2]), num(s[j * 2 + 1])] : 0), nm = nomes[i] || [bonito(i), bonito(i), 'Outros'];
+            const b = [0, 1, 2].map(j => { const f = firme(L.rec.filter(r => r[i]?.[j * 2]).map(r => [r[i][j * 2 + 1] / r[i][j * 2], r[i][j * 2 + 1]]), agora); return f ? [num(f.p), num(f.v)] : 0; }), nm = nomes[i] || [bonito(i), bonito(i), 'Outros'];
       const g = []; for (let h = n - 48; h < n; h += 4) g.push(num(janela(P, V, h, h + 4)));
       tot += v24; it[i] = { n: nm[0], p: nm[1], c: nm[2], x: num(agora), v: num(v24), q: num(v24 / agora), d: var_(a1), s: var_(a7), h: n - 1 - ultimo(P), b, g };
     }
@@ -87,8 +94,8 @@ async function baixar(id) {
 
 export async function rodar(dir, { agora = Date.now() / 1000, pega = baixar, pausa = 1000 } = {}) {
   fs.mkdirSync(dir, { recursive: true }); const f = n => path.join(dir, n), atual = Math.floor(agora / HORA) * HORA;
-  let est; try { est = JSON.parse(fs.readFileSync(f('estado.json'), 'utf8')); if (est.v !== 1) est = null; } catch { est = null; }
-  est ||= { v: 1, horas: 0, ultima: null, proxima: atual - HORAS * HORA, ligas: {} };
+  let est; try { est = JSON.parse(fs.readFileSync(f('estado.json'), 'utf8')); if (est.v !== 2) est = null; } catch { est = null; }
+  est ||= { v: 2, horas: 0, ultima: null, proxima: atual - HORAS * HORA, ligas: {} };
   // Se ficou muito tempo parado, recomeça a janela em vez de baixar semanas de dados.
   if (atual - est.proxima > HORAS * HORA) est.proxima = atual - HORAS * HORA;
   let n = 0;
