@@ -1,7 +1,8 @@
 name: Coletar preços
 on:
   schedule:
-    - cron: '7 * * * *'
+    # O GitHub às vezes pula horários. São três chances por hora; sem hora nova, a coleta não grava nada.
+    - cron: '13,33,53 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
