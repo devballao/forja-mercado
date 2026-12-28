@@ -73,7 +73,8 @@ export function resumir(est, nomes) {
       // Preço em cada moeda nas últimas horas, para comparar por onde compensa trocar.
             const b = [0, 1, 2].map(j => { const f = firme(L.rec.filter(r => r[i]?.[j * 2]).map(r => [r[i][j * 2 + 1] / r[i][j * 2], r[i][j * 2 + 1]]), agora); return f ? [num(f.p), num(f.v)] : 0; }), nm = nomes[i] || [bonito(i), bonito(i), 'Outros'];
       const g = []; for (let h = n - 48; h < n; h += 4) g.push(num(janela(P, V, h, h + 4)));
-      tot += v24; it[i] = { n: nm[0], p: nm[1], c: nm[2], x: num(agora), v: num(v24), q: num(v24 / agora), d: var_(a1), s: var_(a7), h: n - 1 - ultimo(P), b, g };
+      const w = []; for (let h = n - 168; h < n; h += 12) w.push(num(janela(P, V, h, h + 12)));
+      tot += v24; it[i] = { n: nm[0], p: nm[1], c: nm[2], x: num(agora), v: num(v24), q: num(v24 / agora), d: var_(a1), s: var_(a7), h: n - 1 - ultimo(P), b, g, w };
     }
     if (tot > 0) ligas[l] = { a: slug(l), dv: num(it[DV]?.x ?? L.ex[DV]), ch: num(it[CH]?.x ?? L.ex[CH]), v: num(tot), it };
   }
@@ -92,7 +93,7 @@ async function baixar(id) {
   }
 }
 
-export async function rodar(dir, { agora = Date.now() / 1000, pega = baixar, pausa = 1000 } = {}) {
+export async function rodar(dir, { agora = Date.now() / 1000, pega = baixar, pausa = 1000, sempre = false } = {}) {
   fs.mkdirSync(dir, { recursive: true }); const f = n => path.join(dir, n), atual = Math.floor(agora / HORA) * HORA;
   let est; try { est = JSON.parse(fs.readFileSync(f('estado.json'), 'utf8')); if (est.v !== 2) est = null; } catch { est = null; }
   est ||= { v: 2, horas: 0, ultima: null, proxima: atual - HORAS * HORA, ligas: {} };
@@ -106,7 +107,7 @@ export async function rodar(dir, { agora = Date.now() / 1000, pega = baixar, pau
     for (let h = id + HORA; h < est.proxima && h < atual; h += HORA) juntar(est, h, []);
     if (pausa) await espera(pausa);
   }
-  if (n) {
+  if (n || sempre && est.ultima) {
     const nomes = JSON.parse(fs.readFileSync(new URL('./nomes.json', import.meta.url), 'utf8')), r = resumir(est, nomes), w = (a, o) => fs.writeFileSync(f(a), JSON.stringify(o));
     for (const l of Object.keys(est.ligas)) if (!r.ligas[l]) delete est.ligas[l];
     w('agora.json', r); for (const l in r.ligas) w(`hist-${r.ligas[l].a}.json`, historico(est, l)); w('estado.json', est);
