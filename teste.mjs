@@ -1,4 +1,5 @@
 import A from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { resumir as unicos, rodar as ninja } from './ninja.mjs';
 import { precificar, rodar, firme } from './coletor.mjs';
 const P = 'Metadata/Items/', EX = 'Currency/CurrencyAddModToRare', DV = 'Currency/CurrencyModValues', CH = 'Currency/CurrencyRerollRare', X = 'SoulCores/RuneWardSpecial2';
 const m = (a, qa, b, qb, league = 'Liga') => ({ league, market_id: P + a + '|' + P + b, market_pair: [P + a, P + b], volume_traded: { [P + a]: qa, [P + b]: qb } });
@@ -16,3 +17,8 @@ let h = J('hist-liga.json'); A.equal(h.p[X].length, 168); A.equal(h.p[X].filter(
 o = await rodar(dir, { agora: T0 + 200, pega, pausa: 0 }); A.equal(o.n, 0);
 pega.fim = T0 + 7200; o = await rodar(dir, { agora: T0 + 7300, pega, pausa: 0 }); A.equal(o.n, 2); h = J('hist-liga.json'); A.equal(h.p[X].length, 168); A.equal(J('agora.json').em, T0 + 3600);
 console.log('ok', fs.readdirSync(dir).map(f => f + ' ' + fs.statSync(path.join(dir, f)).size));
+{ const core = { primary: 'divine', rates: { exalted: 300, chaos: 15 } }, linha = { name: 'Mageblood', baseType: 'Utility Belt', primaryValue: 2, listingCount: 40, levelRequired: 55, sparkLine: { totalChange: 40.91, data: [0, 1, null] } };
+  const u = unicos([[2, { core, lines: [linha, { name: 'x', primaryValue: 0 }] }], [3, null], [4, { core: { primary: 'chaos', rates: {} }, lines: [linha] }]]); A.equal(u.it.length, 1); A.deepEqual([u.dv, u.ch, u.it[0].x, u.it[0].s, u.it[0].q], [300, 20, 600, 40.91, 40]);
+  const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'fn')); let n = 0; const busca = async q => { n++; return q === 'leagues' ? [{ id: 'A' }, { id: 'HC A' }, { id: 'Standard' }, { id: 'Velha' }] : { core, lines: [linha] }; };
+  await ninja(d2, { busca, pausa: 0, agora: 1e6 }); A.equal(n, 28); await ninja(d2, { busca, pausa: 0, agora: 1e6 + 1200 }); A.equal(n, 28); A.equal(Object.keys(JSON.parse(fs.readFileSync(path.join(d2, 'unicos.json'))).ligas).length, 3); await A.rejects(ninja(d2, { busca: async q => q === 'leagues' ? [{ id: 'A' }] : null, pausa: 0, agora: 2e6 })); }
+console.log('ninja ok');

@@ -15,8 +15,25 @@ export async function pega(u) {
     if (t === 2 || r && [401, 403].includes(r.status)) throw Error(`poe.ninja ${u}: ${e}`); await espera(Math.max((+r?.headers.get('retry-after') || 0) * 1000, 4000 * 2 ** t));
   }
 }
+const num = x => x == null || !isFinite(x) ? null : +x.toPrecision(4);
+// Junta as respostas de uma liga. x = preço em Orbes Exaltados, s = variação na semana em %, g = curva da semana, q = quantas ofertas.
+export function resumir(partes) {
+  const it = []; let dv = null, ch = null;
+  for (const [t, d] of partes) {
+    const r = d?.core?.rates; if (!d?.lines?.length || d.core.primary !== 'divine' || !(r?.exalted > 0)) continue; dv ??= num(r.exalted); ch ??= r.chaos > 0 ? num(r.exalted / r.chaos) : null;
+    for (const l of d.lines) { if (!l.name || !(l.primaryValue > 0)) continue; const k = l.sparkLine || {}, o = { n: l.name, b: l.baseType || '', t, x: num(l.primaryValue * r.exalted), s: num(k.totalChange), q: l.listingCount || 0 }; if (Array.isArray(k.data) && k.data.some(v => v)) o.g = k.data.map(num); if (l.variant) o.v = l.variant; if (l.corrupted) o.c = 1; if (l.levelRequired) o.l = l.levelRequired; it.push(o); }
+  }
+  return it.length ? { dv, ch, it } : null;
+}
+export async function rodar(dir, { busca = pega, pausa = 1200, agora = Date.now() / 1000 } = {}) {
+  const f = path.join(dir, 'unicos.json'); let antes = {}; try { antes = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
+  if (agora - (antes.em || 0) < 3000) return { n: 0 };
+  // A liga atual, a versão Hardcore dela e a Standard.
+  const L = (await busca('leagues')).slice(0, 3).map(l => l.id), ligas = {};
+  for (const l of L) { const p = []; for (const t of TIPOS) { p.push([TIPOS.indexOf(t), await busca(`stash/current/item/overview?league=${encodeURIComponent(l)}&type=${t}`)]); if (pausa) await espera(pausa); } const r = resumir(p); if (r) ligas[l] = r; }
+  if (!Object.keys(ligas).length) throw Error('O poe.ninja respondeu sem preços.');
+  fs.writeFileSync(f, JSON.stringify({ v: 1, em: Math.round(agora), tipos: TIPOS, ligas })); return { n: Object.keys(ligas).length, ligas };
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const L = await pega('leagues'); console.log('LIGAS', JSON.stringify(L));
-  const liga = L[0].id;
-  for (const t of TIPOS) { const d = await pega(`stash/current/item/overview?league=${encodeURIComponent(liga)}&type=${t}`); console.log('TIPO', t, d && Object.keys(d), d?.lines?.length, 'CORE', JSON.stringify(d?.core)?.slice(0, 700)); for (const l of (d?.lines || []).slice(0, t === 'PrecursorTablets' ? 6 : 2)) console.log('  LINHA', JSON.stringify(l).slice(0, 1500)); await espera(1500); }
+  const r = await rodar(process.argv[2] || 'dados'); console.log(r.n ? Object.entries(r.ligas).map(([l, x]) => `${l}: ${x.it.length} preços, 1 divino = ${x.dv} exaltados`).join('\n') : 'Ainda não faz uma hora. Nada a buscar.');
 }

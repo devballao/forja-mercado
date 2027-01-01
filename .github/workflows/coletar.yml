@@ -31,11 +31,12 @@ jobs:
         run: node coletor.mjs dados
       # Se o poe.ninja falhar, os preços oficiais seguem normalmente.
       - name: Únicos e tábuas
+        if: steps.coleta.outputs.novas != '0' || github.event_name != 'schedule'
         continue-on-error: true
         run: node ninja.mjs dados
       # O branch "dados" guarda só a versão mais nova, para o repositório não crescer.
       - name: Gravar
-        if: steps.coleta.outputs.novas != '0'
+        if: steps.coleta.outputs.novas != '0' || github.event_name != 'schedule'
         run: |
           cd dados && rm -rf .git && git init -q -b dados
           git config user.name 'github-actions[bot]'
