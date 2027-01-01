@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [coletor.mjs, nomes.json, .github/workflows/coletar.yml]
+    paths: [coletor.mjs, ninja.mjs, nomes.json, .github/workflows/coletar.yml]
 permissions:
   contents: write
   actions: write
@@ -29,6 +29,10 @@ jobs:
       - name: Coletar
         id: coleta
         run: node coletor.mjs dados
+      # Se o poe.ninja falhar, os preços oficiais seguem normalmente.
+      - name: Únicos e tábuas
+        continue-on-error: true
+        run: node ninja.mjs dados
       # O branch "dados" guarda só a versão mais nova, para o repositório não crescer.
       - name: Gravar
         if: steps.coleta.outputs.novas != '0'
