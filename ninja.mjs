@@ -17,11 +17,13 @@ export async function pega(u) {
 }
 const num = x => x == null || !isFinite(x) ? null : +x.toPrecision(4);
 // Junta as respostas de uma liga. x = preço em Orbes Exaltados, s = variação na semana em %, g = curva da semana, q = quantas ofertas.
-export function resumir(partes) {
+export function resumir(partes, mods) {
   const it = []; let dv = null, ch = null;
   for (const [t, d] of partes) {
     const r = d?.core?.rates; if (!d?.lines?.length || d.core.primary !== 'divine' || !(r?.exalted > 0)) continue; dv ??= num(r.exalted); ch ??= r.chaos > 0 ? num(r.exalted / r.chaos) : null;
-    for (const l of d.lines) { if (!l.name || !(l.primaryValue > 0)) continue; const k = l.sparkLine || {}, o = { n: l.name, b: l.baseType || '', t, x: num(l.primaryValue * r.exalted), s: num(k.totalChange), q: l.listingCount || 0 }; if (Array.isArray(k.data) && k.data.some(v => v)) o.g = k.data.map(num); if (l.variant) o.v = l.variant; if (l.corrupted) o.c = 1; if (l.levelRequired) o.l = l.levelRequired; it.push(o); }
+    for (const l of d.lines) { if (!l.name || !(l.primaryValue > 0)) continue; const k = l.sparkLine || {}, o = { n: l.name, b: l.baseType || '', t, x: num(l.primaryValue * r.exalted), s: num(k.totalChange), q: l.listingCount || 0 }; if (Array.isArray(k.data) && k.data.some(v => v)) o.g = k.data.map(num); if (l.variant) o.v = l.variant; if (l.corrupted) o.c = 1; if (l.levelRequired) o.l = l.levelRequired;
+      // Modificadores, para a Forja saber quais combinam com cada build. "[Resistances|Chaos Resistance]" vira "Chaos Resistance".
+      if (mods && t < 6) { const m = [...(l.implicitModifiers || []), ...(l.explicitModifiers || [])].filter(x => !x.optional && x.text).map(x => x.text.replace(/\[([^\]|]*)\|([^\]]*)\]/g, '$2').replace(/\[([^\]]*)\]/g, '$1')); if (m.length) o.m = m; } it.push(o); }
   }
   return it.length ? { dv, ch, it } : null;
 }
@@ -30,7 +32,7 @@ export async function rodar(dir, { busca = pega, pausa = 1200, agora = Date.now(
   if (agora - (antes.em || 0) < 3000) return { n: 0 };
   // A liga atual, a versão Hardcore dela e a Standard.
   const L = (await busca('leagues')).slice(0, 3).map(l => l.id), ligas = {};
-  for (const l of L) { const p = []; for (const t of TIPOS) { p.push([TIPOS.indexOf(t), await busca(`stash/current/item/overview?league=${encodeURIComponent(l)}&type=${t}`)]); if (pausa) await espera(pausa); } const r = resumir(p); if (r) ligas[l] = r; }
+  for (const l of L) { const p = []; for (const t of TIPOS) { p.push([TIPOS.indexOf(t), await busca(`stash/current/item/overview?league=${encodeURIComponent(l)}&type=${t}`)]); if (pausa) await espera(pausa); } const r = resumir(p, l === L[0]); if (r) ligas[l] = r; }
   if (!Object.keys(ligas).length) throw Error('O poe.ninja respondeu sem preços.');
   fs.writeFileSync(f, JSON.stringify({ v: 1, em: Math.round(agora), tipos: TIPOS, ligas })); return { n: Object.keys(ligas).length, ligas };
 }
